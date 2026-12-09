@@ -19,7 +19,7 @@ Open the generated `report.html` directly in a browser. The default run needs no
 
 ![SOL/USDC equity curve and fill audit](docs/screenshots/report-charts.png)
 
-Demo video: [docs/demo.mp4](docs/demo.mp4) (58 seconds, captioned).
+Demo video: [watch on Loom](https://www.loom.com/share/2c77862755a04776be6f0c9026cab78f) (58 seconds, captioned); the file is also in this repo at [docs/demo.mp4](docs/demo.mp4).
 <!-- demo captures end -->
 
 ## Explore a scenario
