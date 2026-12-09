@@ -1,107 +1,75 @@
 # LongTail Backtester
 
-**A Solana DEX strategy backtester built on the CoinGecko API** — built for
-the *Long Tail: Trading & Financial Markets with CoinGecko Data* track of the
-Long Tail hackathon (Superteam Earn × CoinGecko API), December 2026.
-
-Most backtesters quietly assume away the two things that kill real Solana
-trading: **costs** and **dead pools**. This one does the opposite:
-
-- **Fees and slippage are printed next to every result** (default: 25 bps
-  swap fee + 50 bps slippage on every position change, both configurable).
-- **No survivorship filter.** The bundled dataset is real CoinGecko onchain
-  history for 8 Solana pools — SOL/USDC next to thin, young long-tail pools
-  (CLAUDIA, CATE) that later went quiet. History is whatever the pool
-  actually has.
-- **Risk is a first-class output**: max drawdown, volatility, Sharpe and
-  time-in-market are reported for the strategy *and* for buy & hold, so a
-  "winning" strategy that took terrifying drawdowns is visible at a glance.
-- **No lookahead.** Signals use yesterday's close and execute at today's.
-
-It runs with **zero setup**: the repo bundles a real-data snapshot, and the
-code is pure Python 3 standard library — no `pip install`, no API key needed
-to try it.
-
-![CLI run](docs/screenshots/cli-run.png)
-![Report summary](docs/screenshots/report-summary.png)
-![Equity curves](docs/screenshots/report-charts.png)
+Compare a long-or-flat moving-average strategy with buy and hold on eight Solana DEX pools. Built for traders who want to see how drawdowns and execution costs change a strategy before sizing a position.
 
 ## Quick start
 
-```bash
-git clone https://github.com/usagir-builds/longtail-backtester
-cd longtail-backtester
-python3 run_backtest.py            # uses the bundled snapshot, writes report.html
-open report.html                   # or: python3 -m http.server
+Use Python 3.10 or newer. From the checkout root, run:
+
+```sh
+python3 run_backtest.py
 ```
 
-A pre-generated report is also in [`docs/index.html`](docs/index.html)
-(enable GitHub Pages on the `docs/` folder to serve it as the live demo).
+Open the generated `report.html` directly in a browser. The default run needs no packages, network, wallet, or API key. Open [the prebuilt report](docs/index.html) to try a scenario on the bundled snapshot. Expand **Compare a scenario on the bundled snapshot** to adjust the SMA windows, fee, slippage and capital.
 
-## Usage
+<!-- demo captures start -->
+![CLI run](docs/screenshots/cli-run.png)
 
+![Pool comparison](docs/screenshots/report-summary.png)
+
+![SOL/USDC equity curve and fill audit](docs/screenshots/report-charts.png)
+
+Demo video: [docs/demo.mp4](docs/demo.mp4) (58 seconds, captioned).
+<!-- demo captures end -->
+
+## Explore a scenario
+
+```sh
+python3 run_backtest.py --pool SOL/USDC --fast 5 --slow 20 --capital 2500 --fee-bps 25 --slippage-bps 100 --out scenario.html
+python3 run_backtest.py --pool SOL/USDC --live
+python3 run_backtest.py --help
 ```
-python3 run_backtest.py [--pool SOL/USDC] [--fast 10] [--slow 30]
-                        [--fee-bps 25] [--slippage-bps 50]
-                        [--capital 10000] [--live] [--out report.html]
-```
 
-- Strategy: SMA(fast)/SMA(slow) crossover, long-or-flat, on daily closes.
-- `--live` fetches fresh OHLCV instead of the snapshot: the CoinGecko Pro
-  API when `COINGECKO_API_KEY` is set (see `.env.example`), otherwise the
-  public GeckoTerminal API. If a live fetch fails, that pool falls back to
-  the snapshot and says so.
-- The free public API returns ~6 months of daily candles; an Analyst key
-  unlocks deeper history, which matters for slower strategies.
+The daily strategy defaults to SMA(10)/SMA(30) and $10,000 per pool. A signal from completed closes can fill at the next observed open, with a 25 bps fee and 50 bps slippage per fill by default. Both paths share the warm-up period and cost rate. Buy and hold enters once. Open positions are marked at the last close with no hypothetical exit charge.
+
+Each pool shows both paths’ return, closing-mark drawdown, volatility, and Sharpe alongside the assumptions. Pool details include a higher-slippage scenario, coverage, exposure, and a strategy fill ledger with costs and trade size relative to that day’s volume. That volume ratio is retrospective. The simulator does not model market depth, quote-token conversion, network fees, or intraday drawdowns. Missing dates suppress annualized metrics and zero-volume candles cannot fill orders.
+
+To research a pool outside the bundled set, pass its pool address directly. An exclusive UTC date lets you request an earlier window where your plan supports historical access:
+
+```sh
+python3 run_backtest.py --live --address Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE --before 2026-12-01
+```
 
 ## How CoinGecko API is used
 
-CoinGecko data is the product's only market-data source:
+The app computes every signal and result from daily Solana pool OHLCV in USD. The default run uses the GeckoTerminal responses preserved in [the snapshot](data/snapshot/manifest.json). The snapshot also includes metadata and uses the recorded capture time to exclude the unfinished UTC day. It contains six longer histories and two younger pools, CLAUDIA and CATE. Pool selection is illustrative and the dataset does not establish inactivity, closure, or market-wide survivorship coverage.
 
-- **Pool OHLCV** (daily open/high/low/close/volume, USD) per Solana pool —
-  GeckoTerminal API `GET /networks/solana/pools/{address}/ohlcv/day`, and
-  the same resource on the CoinGecko Pro API
-  (`pro-api.coingecko.com/api/v3/onchain/...`) when a key is configured.
-- **Pool metadata** (pair name, reserve in USD, creation time) from
-  `GET /networks/solana/pools/{address}` and token pool discovery via
-  `GET /networks/solana/tokens/{address}/pools`.
-- The bundled snapshot in `data/snapshot/` was captured from these
-  endpoints on 2026-12-09 (see `data/snapshot/manifest.json` for the exact
-  provenance of every pool).
+Live mode requests `/networks/solana/pools/{address}/ohlcv/day` on GeckoTerminal, or `/onchain/networks/solana/pools/{address}/ohlcv/day` on CoinGecko Pro. Each OHLCV request asks for up to 180 daily candles. A custom address also requests the pool resource for the pair name and current USD reserve. The reserve is current even when using a historical date cursor. With an Analyst key, copy [the environment example](.env.example), fill it in privately, and load it into your shell:
 
-All signals, scores and metrics in the output are computed by this tool from
-that price data — they are not CoinGecko fields, and the report says so.
+```sh
+cp .env.example .env
+# Set COINGECKO_API_KEY in .env using your editor.
+set -a
+. ./.env
+set +a
+python3 run_backtest.py --pool SOL/USDC --live
+unset COINGECKO_API_KEY
+```
+
+A failed standard live request uses the snapshot and identifies that fallback in the CLI and report. Custom addresses and dated requests fail explicitly if the selected history is unavailable. A metadata error is reported separately and still allows a custom backtest when candles are available.
+
+Data by [CoinGecko API](https://www.coingecko.com/en/api/). [Attribution guide](https://brand.coingecko.com/resources/attribution-guide).
 
 ## How Solana is used
 
-Every data point describes **Solana onchain markets**: all pools live on
-`network = solana` (Raydium/Orca-style AMM pools), are addressed by their
-Solana pool addresses, and the backtest simulates swapping in and out of
-those exact pools with Solana-DEX-realistic fee/slippage assumptions. No
-wallet or transaction signing is needed for a backtesting workflow; mainnet
-historical data is the subject.
-
-## Data attribution
-
-Data by CoinGecko API. See CoinGecko's
-[attribution guide](https://brand.coingecko.com/resources/attribution-guide).
+The source markets are Solana mainnet DEX pools. Each report links the specific Solana pool address to GeckoTerminal and compares two simulated ways to hold exposure to that pool’s base token. Runs are paper simulations.
 
 ## Built during the hackathon
 
-This project was designed and built from scratch during the Long Tail build
-window (1–15 Dec 2026). Nothing in it predates 9 Dec 2026.
+The repository’s initial project commit is dated 9 December 2026, inside the 1–15 December Long Tail build window. This project is intended for the Trading & Financial Markets track.
 
-## Files
+## Verification and submission
 
-- `run_backtest.py` — CLI entry point
-- `src/data_source.py` — snapshot loading + live CoinGecko fetching
-- `src/strategy.py` — SMA crossover with the cost model
-- `src/metrics.py` — returns, drawdown, volatility, Sharpe
-- `src/report.py` — static HTML report with inline SVG equity curves
-- `data/snapshot/` — real pool OHLCV snapshot + manifest
-- `docs/` — screenshots, demo page, demo video script
+Run `python3 -m unittest discover -s tests` for accounting and data-path checks. See [the submission summary](docs/SUBMISSION.md) for the project overview and demo links.
 
-## License
-
-MIT. Not financial advice; backtests describe the past, with costs, and
-that is all they do.
+MIT license.

@@ -1,24 +1,10 @@
-#!/usr/bin/env python3
-"""LongTail Backtester — Solana DEX strategy backtester (CoinGecko API).
-
-Runs out of the box on a bundled real-data snapshot:
-
-    python3 run_backtest.py
-
-Options:
-    --pool SOL/USDC     only run one pool (label from the snapshot)
-    --fast 10 --slow 30 SMA windows
-    --fee-bps 25 --slippage-bps 50   cost assumptions, printed in results
-    --capital 10000     starting capital per pool (USD)
-    --live              fetch fresh OHLCV instead of the snapshot
-                        (CoinGecko Pro API if COINGECKO_API_KEY is set,
-                        otherwise the public GeckoTerminal API)
-    --out report.html   where to write the HTML report
-
-No third-party dependencies: Python 3.10+ standard library only.
-"""
 import argparse
 import os
+import math
+import re
+from datetime import date, datetime, timezone
+from pathlib import Path
+from urllib.error import URLError
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -36,73 +22,104 @@ def main():
     ap.add_argument("--slippage-bps", type=float, default=50.0)
     ap.add_argument("--capital", type=float, default=10_000.0)
     ap.add_argument("--live", action="store_true")
-    ap.add_argument("--out", default=os.path.join(HERE, "report.html"))
+    ap.add_argument("--out", default="report.html")
+    ap.add_argument("--address", help="custom Solana pool address (requires --live)")
+    ap.add_argument("--before", type=date.fromisoformat,
+                    help="exclusive UTC date for live history")
     args = ap.parse_args()
+    if not 1 <= args.fast < args.slow:
+        ap.error("expected 1 <= fast < slow")
+    if not math.isfinite(args.capital) or args.capital <= 0:
+        ap.error("capital must be finite and positive")
+    costs = args.fee_bps, args.slippage_bps
+    if not all(math.isfinite(c) and c >= 0 for c in costs) or sum(costs) >= 10000:
+        ap.error("costs must be finite, nonnegative and total less than 10000 bps")
+    if (args.address or args.before) and not args.live:
+        ap.error("--address and --before require --live")
+    if args.address and (args.pool or not re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{32,44}", args.address)):
+        ap.error("use a Solana pool address without --pool")
+    before = int(datetime.fromisoformat(str(args.before)).replace(
+        tzinfo=timezone.utc).timestamp()) if args.before else None
 
     snap_dir = os.path.join(HERE, "data", "snapshot")
-    pools, manifest = data_source.load_snapshot(snap_dir)
-
-    if args.live:
-        use_cg = bool(os.environ.get("COINGECKO_API_KEY"))
-        for p in pools:
-            try:
-                p["candles"] = (
-                    data_source.fetch_live_cg(p["address"])
-                    if use_cg else data_source.fetch_live_gt(p["address"])
-                )
-            except Exception as e:  # keep snapshot data for that pool
-                print(f"  live fetch failed for {p['label']}: {e} "
-                      f"(using snapshot)")
-        manifest = dict(manifest or {})
-        manifest["fetched_at_utc"] = "live fetch (partial snapshot fallback)"
-
+    if args.address:
+        pools = [{"label": args.address, "name": "Custom pool",
+                  "address": args.address, "reserve_usd": None, "reserve_label": "Live reserve"}]
+    else:
+        pools = data_source.load_snapshot(snap_dir)
     if args.pool:
         pools = [p for p in pools if p["label"] == args.pool]
         if not pools:
-            print(f"No pool labelled {args.pool!r} in the snapshot.")
-            return 1
+            ap.error(f"unknown pool label {args.pool!r}")
 
+    skipped = []
+    if args.live:
+        available = []
+        for p in pools:
+            try:
+                p["candles"], p["source"] = data_source.fetch_live(p["address"], before)
+            except (URLError, OSError, ValueError, KeyError, TypeError) as exc:
+                message = f"{p['label']}: live data unavailable ({type(exc).__name__})"
+                if args.address or args.before:
+                    skipped.append(message)
+                    continue
+                p["source"] += " (live fetch failed)"
+                print(message + "; using snapshot")
+            if args.address:
+                try:
+                    p["name"], p["reserve_usd"] = data_source.fetch_pool_metadata(p["address"])
+                    p["label"] = p["name"]
+                except (URLError, OSError, ValueError, KeyError, TypeError) as exc:
+                    print(f"{p['address']}: live pool metadata unavailable ({type(exc).__name__})",
+                          file=sys.stderr)
+            available.append(p)
+        pools = available
+
+    print("Data by CoinGecko API | https://www.coingecko.com/en/api/ | Solana")
     params = {"fast": args.fast, "slow": args.slow, "fee_bps": args.fee_bps,
               "slippage_bps": args.slippage_bps, "capital": args.capital}
     print(f"SMA({args.fast})/SMA({args.slow}) · costs "
-          f"{args.fee_bps + args.slippage_bps:.0f} bps per position change "
-          f"(fee {args.fee_bps:.0f} + slippage {args.slippage_bps:.0f})")
-    print(f"{'Pool':<12} {'Days':>5} {'Strategy':>10} {'Buy&Hold':>10} "
+          f"{args.fee_bps + args.slippage_bps:g} bps per position change "
+          f"(fee {args.fee_bps:g} + slippage {args.slippage_bps:g})")
+    print(f"{'Pool':<12} {'Bars':>5} {'Strategy':>10} {'Buy&Hold':>10} "
           f"{'MaxDD':>8} {'Sharpe':>7} {'Trades':>7}")
 
     results = []
     for p in pools:
-        if len(p["candles"]) <= args.slow + 2:
-            print(f"{p['label']:<12} skipped — only {len(p['candles'])} "
-                  f"daily candles (need > {args.slow + 2})")
+        candles = p["candles"]
+        if len(candles) <= args.slow or not any(c["volume"] > 0 for c in candles[args.slow:]):
+            skipped.append(f"{p['label']}: needs {args.slow} warm-up candles and a trading day after warm-up")
             continue
-        bt = strategy.run_backtest(
-            p["candles"], fast=args.fast, slow=args.slow,
-            fee_bps=args.fee_bps, slippage_bps=args.slippage_bps,
-            capital=args.capital)
-        sm = metrics.summarize(bt["equity"], trades=bt["trades"],
-                               days_in_market=bt["days_in_market"],
-                               days=bt["days"])
-        bm = metrics.summarize(bt["benchmark"])
-        print(f"{p['label']:<12} {bt['days']:>5} "
+        bt = strategy.run_backtest(candles, **params)
+        daily = not bt["missing_days"]
+        sm = metrics.summarize(bt["equity"], daily=daily)
+        bm = metrics.summarize(bt["benchmark"], daily=daily)
+        sharpe = f"{sm['sharpe']:.2f}" if sm["sharpe"] is not None else "—"
+        label = p["label"]
+        if len(label) > 12:
+            label = label[:11] + "…"
+        print(f"{label:<12} {bt['days']:>5} "
               f"{sm['total_return'] * 100:>9.1f}% "
               f"{bm['total_return'] * 100:>9.1f}% "
               f"{sm['max_drawdown'] * 100:>7.1f}% "
-              f"{sm['sharpe']:>7.2f} {sm.get('trades', 0):>7}")
-        results.append({
-            "label": p["label"], "name": p["name"], "address": p["address"],
-            "reserve_usd": p["reserve_usd"], "days": bt["days"],
-            "start": report.date_of(p["candles"][0]["ts"]),
-            "end": report.date_of(p["candles"][-1]["ts"]),
-            "equity": bt["equity"], "benchmark": bt["benchmark"],
-            "strategy_metrics": sm, "benchmark_metrics": bm,
-        })
+              f"{sharpe:>7} {len(bt['trades']):>7}  {p['source']}")
+        stress_cap = args.slippage_bps + (10_000 - sum(costs)) / 2
+        stress_bps = min(max(args.slippage_bps * 2, 50), stress_cap)
+        if args.fee_bps + stress_bps >= 10_000:
+            stress_bps = args.slippage_bps
+        stressed = dict(params, slippage_bps=stress_bps)
+        stress_curve = strategy.run_backtest(candles, **stressed)["equity"]
+        results.append({**p, **bt, "strategy_metrics": sm, "benchmark_metrics": bm,
+                        "stress_bps": stressed["slippage_bps"],
+                        "stress_return": stress_curve[-1] / stress_curve[0] - 1})
 
-    if results:
-        report.render(results, params, manifest, args.out)
-        print(f"\nHTML report written to {args.out}")
-        print("Data by CoinGecko API (GeckoTerminal / CoinGecko onchain API), "
-              "network: solana.")
+    for message in skipped:
+        print(message, file=sys.stderr)
+    if not results:
+        return 1
+    report.render(results, params, skipped, Path(args.out),
+                  scenario_pools=pools if not args.live else None)
+    print(f"HTML report written to {args.out}")
     return 0
 
 
