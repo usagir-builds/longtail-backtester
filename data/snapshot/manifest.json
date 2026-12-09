@@ -82,5 +82,12 @@
       "pool_created_at": "2026-07-26T16:32:43Z",
       "daily_candles": 137
     }
-  ]
+  ],
+  "capture_requests": {
+    "base_url": "https://api.geckoterminal.com/api/v2",
+    "pool": "/networks/solana/pools/{pool_address}",
+    "ohlcv": "/networks/solana/pools/{pool_address}/ohlcv/day?aggregate=1&limit=365&currency=usd",
+    "token_discovery": "/networks/solana/tokens/{mint}/pools?page=1",
+    "selection": "First returned pool for SOL, JUP, BONK, WIF, JTO and RAY. CLAUDIA and CATE were selected by address from trending pools."
+  }
 }
