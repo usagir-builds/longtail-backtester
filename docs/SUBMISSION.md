@@ -8,4 +8,4 @@ LongTail Backtester helps Solana DEX traders see how trading costs and drawdowns
 
 - Run the default backtest or request current candles using the [README instructions](../README.md).
 - Open the [interactive report](index.html) to compare the eight pools and try a different SMA, cost, or capital assumption.
-- Watch the [captioned walkthrough](demo.mp4) for the command-line workflow, scenario controls, and fill audit.
+- Watch the [captioned walkthrough](https://www.loom.com/share/2c77862755a04776be6f0c9026cab78f) for the command-line workflow, scenario controls, and fill audit. (The same file is hosted in this repo as [demo.mp4](demo.mp4).)
