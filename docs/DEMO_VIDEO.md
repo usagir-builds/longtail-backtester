@@ -1,28 +1,32 @@
-# Demo video (target: under 3 minutes)
+# Demo video and screenshots
 
-A captioned walkthrough cut is in `docs/demo.mp4` (no narration).
-If re-recording with voice, use this script (about 2:30 at normal pace):
+The checked-in media shows the default snapshot run, a custom SOL/USDC
+scenario, and interactions with the generated report. The terminal views use
+output from actual CLI runs. The report views show the pool comparison,
+scenario controls, equity curve, fill audit, and attribution.
 
-1. (0:00) "This is LongTail Backtester. It backtests trading strategies on
-   real Solana DEX pools, using CoinGecko API data — and it refuses to hide
-   the two things that kill real trading: costs, and risk."
-2. (0:20) Terminal: `python3 run_backtest.py`. "One command, no installs,
-   no API key. It runs on a bundled snapshot of real CoinGecko onchain
-   history for eight Solana pools."
-3. (0:45) The results table. "Every number ships with its assumptions:
-   25 bps fee plus 50 bps slippage on every position change. The strategy
-   beats buy-and-hold on SOL/USDC and RAY, loses on BONK and JTO — and the
-   drawdown columns show what each result cost in risk."
-4. (1:20) Equity curves. "Green is the strategy, dashed is buy-and-hold.
-   Signals come from yesterday's close — no lookahead."
-5. (1:50) Long-tail pools. "CLAUDIA and CATE are thin, young pools that
-   later went quiet. They are in the dataset on purpose: no survivorship
-   filter. CoinGecko keeps the dead pools, so the backtest has to face
-   them."
-6. (2:15) `--live` flag + README. "With an Analyst key it pulls fresh data
-   from the CoinGecko Pro API; without one it uses the public GeckoTerminal
-   API. Setup is three lines in the README."
-7. (2:30) Close: "LongTail Backtester. Data by CoinGecko API."
+## Capture a new walkthrough
 
-Storyboard for docs/demo.mp4 (as cut):
-title card → CLI run → report summary → equity charts → closing card.
+Install Playwright and its Chromium browser, and have FFmpeg with subtitle
+filter support on your PATH.
+
+```sh
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 scripts/capture_demo.py
+```
+
+Set `LONGTAIL_CHROMIUM` to use a compatible Chromium executable already on your
+system. The script runs the default backtest and requests live SOL/USDC candles.
+It shows the CLI's data-source label, including the snapshot fallback if the
+request fails. It uses headless Chromium to capture the terminal output and
+report interactions, then uses FFmpeg to add English captions with a background
+box. The recording has no audio.
+
+The script writes `docs/demo.mp4` and the three README screenshots in
+`docs/screenshots/`. Play through the video to check the captions, text and
+browser interactions. Confirm the duration with FFprobe.
+
+```sh
+ffprobe -v error -show_entries format=duration -of csv=p=0 docs/demo.mp4
+```
