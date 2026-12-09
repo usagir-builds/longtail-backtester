@@ -1,0 +1,86 @@
+{
+  "fetched_at_utc": "2026-12-09T12:28:05.116451+00:00",
+  "source": "GeckoTerminal API (CoinGecko's onchain API), public no-key tier",
+  "pools": [
+    {
+      "label": "SOL/USDC",
+      "file": "SOL-USDC.json",
+      "pool_address": "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
+      "name": "SOL / USDC",
+      "dex": null,
+      "reserve_in_usd": "14848962.9453",
+      "pool_created_at": "2026-05-01T00:00:06Z",
+      "daily_candles": 183
+    },
+    {
+      "label": "JUP",
+      "file": "JUP.json",
+      "pool_address": "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg",
+      "name": "JUP / SOL",
+      "dex": null,
+      "reserve_in_usd": "1386259.8041",
+      "pool_created_at": "2024-03-19T03:11:43Z",
+      "daily_candles": 183
+    },
+    {
+      "label": "BONK",
+      "file": "BONK.json",
+      "pool_address": "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9",
+      "name": "Bonk / SOL",
+      "dex": null,
+      "reserve_in_usd": "185415.2465",
+      "pool_created_at": "2026-05-01T00:00:04Z",
+      "daily_candles": 183
+    },
+    {
+      "label": "WIF",
+      "file": "WIF.json",
+      "pool_address": "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+      "name": "$WIF / SOL",
+      "dex": null,
+      "reserve_in_usd": "3358976.8209",
+      "pool_created_at": "2023-11-20T20:10:04Z",
+      "daily_candles": 183
+    },
+    {
+      "label": "JTO",
+      "file": "JTO.json",
+      "pool_address": "G2FiE1yn9N9ZJx5e1E2LxxMnHvb1H3hCuHLPfKJ98smA",
+      "name": "JTO / JitoSOL",
+      "dex": null,
+      "reserve_in_usd": "461942.0285",
+      "pool_created_at": "2026-05-01T00:03:22Z",
+      "daily_candles": 183
+    },
+    {
+      "label": "RAY",
+      "file": "RAY.json",
+      "pool_address": "6UmmUiYoBjSrhakAobJw8BvkmJtDVxaeBtbt7rxWo1mg",
+      "name": "RAY / USDC",
+      "dex": null,
+      "reserve_in_usd": "5281579.9393",
+      "pool_created_at": "2026-05-01T00:00:01Z",
+      "daily_candles": 183
+    },
+    {
+      "label": "CLAUDIA",
+      "file": "CLAUDIA.json",
+      "pool_address": "Fe7bpDYCs74GqiCUF14HwgUMToPKV1d9mDYVX5BTohFr",
+      "name": "CLAUDIA / SOL",
+      "dex": null,
+      "reserve_in_usd": "575263.3746",
+      "pool_created_at": "2026-10-07T01:44:30Z",
+      "daily_candles": 64
+    },
+    {
+      "label": "CATE",
+      "file": "CATE.json",
+      "pool_address": "HMzvsEEmtzHhvZNw9uwbaG85HCTmFnkbhzUx16cy7ca3",
+      "name": "CATE / SOL",
+      "dex": null,
+      "reserve_in_usd": "1327893.8517",
+      "pool_created_at": "2026-07-26T16:32:43Z",
+      "daily_candles": 137
+    }
+  ]
+}
