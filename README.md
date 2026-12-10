@@ -10,7 +10,7 @@ Use Python 3.10 or newer. From the checkout root, run:
 python3 run_backtest.py
 ```
 
-Open the generated `report.html` directly in a browser. The default run needs no packages, network, wallet, or API key. Open [the prebuilt report](docs/index.html) to try a scenario on the bundled snapshot. Expand **Compare a scenario on the bundled snapshot** to adjust the SMA windows, fee, slippage and capital.
+Open the generated `report.html` directly in a browser. The default run needs no packages, network, wallet, or API key. Open [the prebuilt report](https://usagir-builds.github.io/longtail-backtester/) to try a scenario on the bundled snapshot. Expand **Compare a scenario on the bundled snapshot** to adjust the SMA windows, fee, slippage and capital.
 
 <!-- demo captures start -->
 ![CLI run](docs/screenshots/cli-run.png)
@@ -19,7 +19,7 @@ Open the generated `report.html` directly in a browser. The default run needs no
 
 ![SOL/USDC equity curve and fill audit](docs/screenshots/report-charts.png)
 
-Demo video: [watch on Loom](https://www.loom.com/share/2c77862755a04776be6f0c9026cab78f) (58 seconds, captioned); the file is also in this repo at [docs/demo.mp4](docs/demo.mp4).
+Demo video: [watch on Loom](https://www.loom.com/share/3b8fb97ca5c047d8988df427c3f8cc16) (54 seconds, captioned); the file is also in this repo at [docs/demo.mp4](docs/demo.mp4).
 <!-- demo captures end -->
 
 ## Explore a scenario
@@ -44,16 +44,12 @@ python3 run_backtest.py --live --address Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryf
 
 The app computes every signal and result from daily Solana pool OHLCV in USD. The default run uses the GeckoTerminal responses preserved in [the snapshot](data/snapshot/manifest.json). The snapshot also includes metadata and uses the recorded capture time to exclude the unfinished UTC day. It contains six longer histories and two younger pools, CLAUDIA and CATE. Pool selection is illustrative and the dataset does not establish inactivity, closure, or market-wide survivorship coverage.
 
-Live mode requests `/networks/solana/pools/{address}/ohlcv/day` on GeckoTerminal, or `/onchain/networks/solana/pools/{address}/ohlcv/day` on CoinGecko Pro. Each OHLCV request asks for up to 180 daily candles. A custom address also requests the pool resource for the pair name and current USD reserve. The reserve is current even when using a historical date cursor. With an Analyst key, copy [the environment example](.env.example), fill it in privately, and load it into your shell:
+Live mode requests `/networks/solana/pools/{address}/ohlcv/day` on GeckoTerminal, or `/onchain/networks/solana/pools/{address}/ohlcv/day` on CoinGecko Pro. Each OHLCV request asks for up to 180 daily candles. A custom address also requests the pool resource for the pair name and current USD reserve. The reserve is current even when using a historical date cursor. With an Analyst key, copy [the environment example](.env.example), fill it in privately, and run the CLI. `run_backtest.py` automatically loads `.env` from the repository root. Existing environment variables take precedence.
 
 ```sh
 cp .env.example .env
 # Set COINGECKO_API_KEY in .env using your editor.
-set -a
-. ./.env
-set +a
 python3 run_backtest.py --pool SOL/USDC --live
-unset COINGECKO_API_KEY
 ```
 
 A failed standard live request uses the snapshot and identifies that fallback in the CLI and report. Custom addresses and dated requests fail explicitly if the selected history is unavailable. A metadata error is reported separately and still allows a custom backtest when candles are available.
@@ -63,6 +59,8 @@ Data by [CoinGecko API](https://www.coingecko.com/en/api/). [Attribution guide](
 ## How Solana is used
 
 The source markets are Solana mainnet DEX pools. Each report links the specific Solana pool address to GeckoTerminal and compares two simulated ways to hold exposure to that pool’s base token. Runs are paper simulations.
+
+Run `python3 run_backtest.py --pool SOL/USDC --live --mint-check` to inspect the current mint and freeze authorities for both tokens. The CLI resolves the mints from the pool resource and sends one batched `getMultipleAccounts` request to PublicNode on Solana mainnet. Both the CLI and the HTML report label each mint by pool and side, show decimals and raw supply, and flag risk-relevant Token-2022 extensions. Each result shows whether either authority is still present, its address when present, the observed slot, and the UTC check time. Failed mint reads appear as “unknown”. This check describes current authority even for a historical backtest.
 
 ## Built during the hackathon
 

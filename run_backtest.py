@@ -8,12 +8,63 @@ from urllib.error import URLError
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from src import data_source, metrics, report, strategy
+from src import data_source, metrics, mint_check, report, strategy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def _load_env():
+    try:
+        lines = (Path(HERE) / ".env").read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return
+    for line in lines:
+        key, sep, value = line.strip().partition("=")
+        key = key.strip()
+        if not sep or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", key):
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        if "\0" not in value:
+            os.environ.setdefault(key, value)
+
+
+def _print_mint_checks(pools):
+    print("\nMint authority check")
+    mints = {}
+    for pool in pools:
+        try:
+            for side, mint in zip(("base", "quote"), data_source.fetch_pool_tokens(pool["address"])):
+                mints.setdefault(mint, []).append(f"{pool['label']} {side}")
+        except Exception as exc:
+            print(f"{pool['label']}: mint check unavailable ({type(exc).__name__})")
+    if not mints:
+        return []
+    try:
+        rows = mint_check.fetch_mint_checks(list(mints))
+    except Exception as exc:
+        rows = [{"mint": mint, "status": "unknown", "reason": type(exc).__name__}
+                for mint in mints]
+    for row in rows:
+        row["associations"] = mints[row["mint"]]
+        prefix = f"{', '.join(row['associations'])} {row['mint']}"
+        if row["status"] == "unknown":
+            print(f"{prefix}: unknown ({row['reason']})")
+            continue
+        details = [f"{field.replace('_', ' ')} {mint_check.authority_label(row, field)}"
+                   for field in ("mint_authority", "freeze_authority")]
+        details.extend([f"decimals {row['decimals']}", f"raw supply {row['supply']:,}",
+                        f"slot {row['slot']}", row["checked_at"]])
+        if row.get("extensions"):
+            details.append(mint_check.extension_labels(row))
+        print(f"{prefix}: {', '.join(details)}")
+    return rows
+
+
+@data_source.pool_resource_cache()
 def main():
+    _load_env()
     ap = argparse.ArgumentParser(description="Solana DEX SMA backtester")
     ap.add_argument("--pool", default=None)
     ap.add_argument("--fast", type=int, default=10)
@@ -22,6 +73,7 @@ def main():
     ap.add_argument("--slippage-bps", type=float, default=50.0)
     ap.add_argument("--capital", type=float, default=10_000.0)
     ap.add_argument("--live", action="store_true")
+    ap.add_argument("--mint-check", action="store_true", help="check current mint and freeze authorities (requires --live)")
     ap.add_argument("--out", default="report.html")
     ap.add_argument("--address", help="custom Solana pool address (requires --live)")
     ap.add_argument("--before", type=date.fromisoformat,
@@ -36,10 +88,15 @@ def main():
         ap.error("costs must be finite, nonnegative and total less than 10000 bps")
     if (args.address or args.before) and not args.live:
         ap.error("--address and --before require --live")
+    if args.mint_check and not args.live:
+        ap.error("--mint-check requires --live")
     if args.address and (args.pool or not re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{32,44}", args.address)):
         ap.error("use a Solana pool address without --pool")
     before = int(datetime.fromisoformat(str(args.before)).replace(
         tzinfo=timezone.utc).timestamp()) if args.before else None
+
+    if args.live and not os.environ.get("COINGECKO_API_KEY", "").strip():
+        print("No CoinGecko API key found. Using the public GeckoTerminal tier with snapshot fallback where available.")
 
     snap_dir = os.path.join(HERE, "data", "snapshot")
     if args.address:
@@ -113,12 +170,13 @@ def main():
                         "stress_bps": stressed["slippage_bps"],
                         "stress_return": stress_curve[-1] / stress_curve[0] - 1})
 
+    mint_checks = _print_mint_checks(pools) if args.mint_check else None
     for message in skipped:
         print(message, file=sys.stderr)
     if not results:
         return 1
     report.render(results, params, skipped, Path(args.out),
-                  scenario_pools=pools if not args.live else None)
+                  scenario_pools=pools if not args.live else None, mint_checks=mint_checks)
     print(f"HTML report written to {args.out}")
     return 0
 
