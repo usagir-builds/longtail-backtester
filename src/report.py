@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from html import escape
 
+from .mint_check import authority_label, extension_labels
+
 CREDIT = 'Data by <a href="https://www.coingecko.com/en/api/">CoinGecko API</a>'
 
 
@@ -139,7 +141,28 @@ The original run and its fill audit remain below.</p>
 <script>{script}</script>"""
 
 
-def render(results, params, skipped, out_path, scenario_pools=None):
+def _mint_section(checks):
+    if not checks:
+        return ""
+    rows = []
+    for row in checks:
+        cells = [row["mint"], authority_label(row, "mint_authority"),
+                 authority_label(row, "freeze_authority"), row.get("slot"), row.get("checked_at"),
+                 f"{row['supply']:,}" if "supply" in row else None, row.get("decimals"),
+                 extension_labels(row) or "—"]
+        associations = "<br>".join(escape(label) for label in row["associations"])
+        values = "".join(f"<td>{escape(str(value)) if value is not None else '—'}</td>"
+                         for value in cells)
+        rows.append(f"<tr><th scope='row'>{associations}</th>{values}</tr>")
+    return f"""<section><h2>Mint authority check (Solana mainnet RPC)</h2>
+<p>Current account state at check time. Supply is in raw on-chain units.</p>
+<div class="scroll"><table><thead><tr><th>Pool / side</th><th>Mint address</th>
+<th>Mint authority</th><th>Freeze authority</th><th>Slot</th><th>Checked at (UTC)</th>
+<th>Raw supply</th><th>Decimals</th><th>Token-2022 extensions</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table></div></section>"""
+
+
+def render(results, params, skipped, out_path, scenario_pools=None, mint_checks=None):
     rows = "".join(
         f"<tr><th scope='row'><a href='#{escape(r['address'])}'>{escape(r['label'])}</a></th>"
         f"<td>{r['days']}</td><td>{r['strategy_metrics']['total_return']:+.1%}</td>"
@@ -209,7 +232,7 @@ quote-token conversion, network fees and other execution effects. Illiquid pools
 be impossible to trade near the quoted price. The selected pools are illustrative and
 cannot establish a survivorship-free market-wide result.</p>
 </details>
-{scenario}
+{_mint_section(mint_checks)}{scenario}
 {sections}
 <p class="small">Long Tail Trading &amp; Financial Markets · {CREDIT}</p>
 </main></body></html>

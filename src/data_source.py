@@ -1,4 +1,6 @@
 """Read the bundled snapshot or fetch daily USD OHLCV for Solana pools."""
+from contextlib import contextmanager
+from contextvars import ContextVar
 import datetime
 import json
 import math
@@ -68,9 +70,32 @@ def _live_config():
     return base, provider, headers
 
 
-def fetch_pool_metadata(pool_address):
+_pool_cache = ContextVar("pool_cache", default=None)
+
+
+@contextmanager
+def pool_resource_cache():
+    token = _pool_cache.set({})
+    try:
+        yield
+    finally:
+        _pool_cache.reset(token)
+
+
+def _pool_resource(pool_address):
     base, _, headers = _live_config()
+    key = (base, pool_address)
+    cache = _pool_cache.get()
+    if cache is not None and key in cache:
+        return cache[key]
     data = _get_json(f"{base}/networks/solana/pools/{pool_address}", headers)
+    if cache is not None:
+        cache[key] = data
+    return data
+
+
+def fetch_pool_metadata(pool_address):
+    data = _pool_resource(pool_address)
     attrs = data["data"]["attributes"]
     name = attrs["name"]
     if not isinstance(name, str) or not name.strip():
@@ -81,6 +106,18 @@ def fetch_pool_metadata(pool_address):
         if not math.isfinite(reserve) or reserve < 0:
             raise ValueError("invalid pool reserve")
     return name, reserve
+
+
+def fetch_pool_tokens(pool_address):
+    data = _pool_resource(pool_address)
+    relationships = data["data"]["relationships"]
+    mints = []
+    for field in ("base_token", "quote_token"):
+        token_id = relationships[field]["data"]["id"]
+        if not isinstance(token_id, str) or not token_id.startswith("solana_") or not token_id[7:]:
+            raise ValueError("invalid Solana token id")
+        mints.append(token_id[7:])
+    return tuple(mints)
 
 
 def fetch_live(pool_address, before=None):
